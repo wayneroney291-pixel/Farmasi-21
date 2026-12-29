@@ -1,23 +1,13 @@
 /**
- * Konfigurasi Firebase Web App untuk FARMASI 21 PWA.
- *
- * Proyek & Database Firestore di bawah ini sudah mengarah ke backend
- * FARMASI 21 yang SAMA dengan aplikasi Android sehingga seluruh data
- * transaksi, 12 rekening, pengguna, dan saldo tetap sinkron real-time.
- *
- * Sebelum mempublikasikan folder /web ke hosting HTTPS:
- * 1. Buka Firebase Console -> Project Settings -> Your apps -> Add app (Web).
- * 2. Salin nilai apiKey dan appId dari konfigurasi Web App ke bawah ini.
- * 3. Tambahkan domain HTTPS hosting Anda ke Firebase Authentication ->
- *    Settings -> Authorized domains.
+ * Konfigurasi Firebase FARMASI 21
  */
 export const FIREBASE_CONFIG = {
-  apiKey: "", // Isi dari Firebase Console (Web App Config -> apiKey)
+  apiKey: "AIzaSyBPod4fr2D9CecjYNcuC1GCJRansdZMQBg",
   authDomain: "gen-lang-client-0711471267.firebaseapp.com",
   projectId: "gen-lang-client-0711471267",
   storageBucket: "gen-lang-client-0711471267.firebasestorage.app",
   messagingSenderId: "14636410513",
-  appId: "" // Isi dari Firebase Console (Web App Config -> appId)
+  appId: "1:14636410513:web:b65dec8770ee6032e74130"
 };
 
 export const FIRESTORE_DATABASE_ID =
