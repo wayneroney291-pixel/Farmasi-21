@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna dan hak akses aplikasi FARMASI 21 (OWNER atau OPERATOR).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID pemilik profil" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["OWNER", "OPERATOR"] },
+        "active": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "DISABLED"], "description": "Status persetujuan OWNER untuk akun operator baru" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "Rekening dan kas bersama FARMASI 21 (BSI, DANA, GoPay, OVO, ShopeePay, Kas Tunai, Krom, MPS, CPS, Buku Agen, DigiPos, SeaBank).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "enum": ["BSI", "DANA", "GOPAY", "OVO", "SHOPEEPAY", "KAS_TUNAI", "KROM", "MPS", "CPS", "BUKU_AGEN", "DIGIPOS", "SEABANK"] },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["BANK", "EWALLET", "CASH", "AGEN"] },
+        "accountNumber": { "type": "string" },
+        "holderName": { "type": "string" },
+        "initialBalance": { "type": "integer" },
+        "balance": { "type": "integer" },
+        "lastTxId": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["code", "name", "category", "initialBalance", "balance", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Catatan transaksi jasa transfer bank, e-wallet, tarik tunai, setor tunai, dan pembayaran lainnya.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "txNumber": { "type": "string" },
+        "dateKey": { "type": "string", "description": "Format YYYY-MM-DD zona waktu WIB" },
+        "monthKey": { "type": "string", "description": "Format YYYY-MM zona waktu WIB" },
+        "txEpochMillis": { "type": "integer" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "type": { "type": "string", "enum": ["TRANSFER_BANK", "TRANSFER_EWALLET", "TARIK_TUNAI", "SETOR_TUNAI", "PEMBAYARAN_LAINNYA"] },
+        "sourceAccountId": { "type": "string" },
+        "sourceAccountName": { "type": "string" },
+        "destAccountId": { "type": "string" },
+        "destAccountName": { "type": "string" },
+        "nominal": { "type": "integer" },
+        "adminFee": { "type": "integer" },
+        "totalPayment": { "type": "integer" },
+        "operatorUid": { "type": "string" },
+        "operatorName": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["BERHASIL", "PENDING", "DIBATALKAN"] },
+        "balanceApplied": { "type": "boolean" },
+        "cancelReason": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "txNumber", "dateKey", "monthKey", "txEpochMillis", "customerName", "type", "sourceAccountId", "sourceAccountName", "destAccountId", "destAccountName", "nominal", "adminFee", "totalPayment", "operatorUid", "operatorName", "status", "balanceApplied", "idempotencyKey", "createdAt", "updatedAt"]
+    },
+    "BalanceMovement": {
+      "title": "BalanceMovement",
+      "description": "Riwayat mutasi saldo rekening (transaksi, tambah, kurang, pemindahan, koreksi, pembalikan).",
+      "type": "object",
+      "properties": {
+        "accountId": { "type": "string" },
+        "accountName": { "type": "string" },
+        "movementType": { "type": "string", "enum": ["TX_IN", "TX_OUT", "TX_REVERSAL_IN", "TX_REVERSAL_OUT", "TOPUP", "WITHDRAWAL", "TRANSFER_IN", "TRANSFER_OUT", "CORRECTION"] },
+        "direction": { "type": "string", "enum": ["IN", "OUT"] },
+        "amount": { "type": "integer" },
+        "balanceBefore": { "type": "integer" },
+        "balanceAfter": { "type": "integer" },
+        "referenceId": { "type": "string" },
+        "referenceNumber": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "reason": { "type": "string" },
+        "notes": { "type": "string" },
+        "operatorUid": { "type": "string" },
+        "operatorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["accountId", "accountName", "movementType", "direction", "amount", "balanceBefore", "balanceAfter", "dateKey", "reason", "operatorUid", "operatorName", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Catatan audit tidak dapat diubah untuk setiap aksi transaksi, koreksi saldo, pengaturan, dan pengguna.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "reason": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string", "enum": ["OWNER", "OPERATOR"] },
+        "dateKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["action", "entityType", "entityId", "summary", "reason", "actorUid", "actorName", "actorRole", "dateKey", "createdAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Pengaturan usaha, struk thermal, dan tarif admin default FARMASI 21.",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string" },
+        "businessSubtitle": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "receiptFooter": { "type": "string" },
+        "defaultAdminFee": { "type": "integer" },
+        "printerPaperSize": { "type": "string", "enum": ["58", "80"] },
+        "printerName": { "type": "string" },
+        "printerAddress": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["businessName", "businessSubtitle", "address", "phone", "receiptFooter", "defaultAdminFee", "printerPaperSize", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil dan peran pengguna (OWNER/OPERATOR)."
+    },
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Daftar 12 rekening dan kas bersama."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Seluruh transaksi jasa transfer & tarik tunai."
+    },
+    "/balance_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/BalanceMovement" },
+      "description": "Riwayat mutasi saldo rekening."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Log audit permanen perubahan data."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Konfigurasi utama aplikasi FARMASI 21."
+    }
+  }
+}

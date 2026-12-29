@@ -1,0 +1,310 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrappedOwner() {
+      return isSignedIn() &&
+        request.auth.token.email == 'bang.tayim01@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDocData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveMember() {
+      return isSignedIn() && (
+        isBootstrappedOwner() ||
+        (userDocExists() && userDocData().active == true)
+      );
+    }
+
+    function isOwner() {
+      return isSignedIn() && (
+        isBootstrappedOwner() ||
+        (userDocExists() && userDocData().role == 'OWNER' && userDocData().active == true)
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isOptionalString(data, 'photoUrl', 600) &&
+        isOptionalString(data, 'phone', 30) &&
+        data.role in ['OWNER', 'OPERATOR'] &&
+        data.active is bool &&
+        (!('approvalStatus' in data) || data.approvalStatus == null || data.approvalStatus in ['PENDING', 'APPROVED', 'DISABLED']) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAccount(data) {
+      return data.code in ['BSI', 'DANA', 'GOPAY', 'OVO', 'SHOPEEPAY', 'KAS_TUNAI', 'KROM', 'MPS', 'CPS', 'BUKU_AGEN', 'DIGIPOS', 'SEABANK'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.category in ['BANK', 'EWALLET', 'CASH', 'AGEN'] &&
+        isOptionalString(data, 'accountNumber', 60) &&
+        isOptionalString(data, 'holderName', 100) &&
+        data.initialBalance is int && data.initialBalance >= 0 && data.initialBalance <= 100000000000 &&
+        data.balance is int && data.balance >= 0 && data.balance <= 100000000000 &&
+        isOptionalString(data, 'lastTxId', 128) &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 50 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.txNumber is string && data.txNumber.size() >= 3 && data.txNumber.size() <= 40 &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        data.monthKey is string && data.monthKey.size() == 7 &&
+        data.txEpochMillis is int && data.txEpochMillis > 0 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        isOptionalString(data, 'customerPhone', 30) &&
+        data.type in ['TRANSFER_BANK', 'TRANSFER_EWALLET', 'TARIK_TUNAI', 'SETOR_TUNAI', 'PEMBAYARAN_LAINNYA'] &&
+        data.sourceAccountId is string && isValidId(data.sourceAccountId) &&
+        data.sourceAccountName is string && data.sourceAccountName.size() >= 1 && data.sourceAccountName.size() <= 60 &&
+        data.destAccountId is string && isValidId(data.destAccountId) &&
+        data.destAccountName is string && data.destAccountName.size() >= 1 && data.destAccountName.size() <= 60 &&
+        data.nominal is int && data.nominal > 0 && data.nominal <= 10000000000 &&
+        data.adminFee is int && data.adminFee >= 0 && data.adminFee <= 100000000 &&
+        data.totalPayment is int && data.totalPayment == (data.nominal + data.adminFee) &&
+        data.operatorUid is string && data.operatorUid.size() >= 1 && data.operatorUid.size() <= 128 &&
+        data.operatorName is string && data.operatorName.size() >= 1 && data.operatorName.size() <= 120 &&
+        isOptionalString(data, 'notes', 500) &&
+        data.status in ['BERHASIL', 'PENDING', 'DIBATALKAN'] &&
+        data.balanceApplied is bool &&
+        isOptionalString(data, 'cancelReason', 300) &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 6 && data.idempotencyKey.size() <= 128 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBalanceMovement(data) {
+      return data.accountId is string && isValidId(data.accountId) &&
+        data.accountName is string && data.accountName.size() >= 1 && data.accountName.size() <= 60 &&
+        data.movementType in ['TX_IN', 'TX_OUT', 'TX_REVERSAL_IN', 'TX_REVERSAL_OUT', 'TOPUP', 'WITHDRAWAL', 'TRANSFER_IN', 'TRANSFER_OUT', 'CORRECTION'] &&
+        data.direction in ['IN', 'OUT'] &&
+        data.amount is int && data.amount > 0 && data.amount <= 100000000000 &&
+        data.balanceBefore is int && data.balanceBefore >= 0 &&
+        data.balanceAfter is int && data.balanceAfter >= 0 &&
+        isOptionalString(data, 'referenceId', 128) &&
+        isOptionalString(data, 'referenceNumber', 60) &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 300 &&
+        isOptionalString(data, 'notes', 500) &&
+        data.operatorUid is string && data.operatorUid.size() >= 1 && data.operatorUid.size() <= 128 &&
+        data.operatorName is string && data.operatorName.size() >= 1 && data.operatorName.size() <= 120 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.action is string && data.action.size() >= 1 && data.action.size() <= 60 &&
+        data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60 &&
+        data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 300 &&
+        data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.actorRole in ['OWNER', 'OPERATOR'] &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAppSettings(data) {
+      return data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 80 &&
+        data.businessSubtitle is string && data.businessSubtitle.size() >= 1 && data.businessSubtitle.size() <= 120 &&
+        data.address is string && data.address.size() <= 240 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.receiptFooter is string && data.receiptFooter.size() <= 240 &&
+        data.defaultAdminFee is int && data.defaultAdminFee >= 0 && data.defaultAdminFee <= 1000000 &&
+        data.printerPaperSize in ['58', '80'] &&
+        isOptionalString(data, 'printerName', 100) &&
+        isOptionalString(data, 'printerAddress', 60) &&
+        data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTIONS ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isOwner());
+      allow list: if isOwner() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(userId) && isSignedIn() &&
+        request.auth.uid == userId &&
+        incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'email', 'displayName', 'photoUrl', 'phone', 'role', 'active', 'approvalStatus', 'createdAt', 'updatedAt']) &&
+        incoming().userId == request.auth.uid &&
+        (!('email' in request.auth.token) || incoming().email == request.auth.token.email) &&
+        isValidUserProfile(incoming()) &&
+        (
+          (isBootstrappedOwner() &&
+            incoming().role == 'OWNER' &&
+            incoming().active == true &&
+            (!('approvalStatus' in incoming()) || incoming().approvalStatus == 'APPROVED')) ||
+          (!isBootstrappedOwner() &&
+            incoming().role == 'OPERATOR' &&
+            incoming().active == false &&
+            (!('approvalStatus' in incoming()) || incoming().approvalStatus == 'PENDING'))
+        );
+
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isOwner() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'phone', 'role', 'active', 'approvalStatus', 'updatedAt']) &&
+            (userId != request.auth.uid || (incoming().role == existing().role && incoming().active == true))) ||
+          (isSignedIn() && request.auth.uid == userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'phone', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isOwner() && userId != request.auth.uid;
+    }
+
+    match /accounts/{accountId} {
+      allow get: if isValidId(accountId) && isActiveMember();
+      allow list: if isActiveMember();
+
+      allow create: if isValidId(accountId) && isOwner() &&
+        incoming().keys().hasAll(['code', 'name', 'category', 'initialBalance', 'balance', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['code', 'name', 'category', 'accountNumber', 'holderName', 'initialBalance', 'balance', 'lastTxId', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        isValidAccount(incoming());
+
+      allow update: if isValidId(accountId) && isValidAccount(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().code == existing().code &&
+        (
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'accountNumber', 'holderName', 'initialBalance', 'balance', 'lastTxId', 'updatedAt'])) ||
+          (isActiveMember() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'lastTxId', 'updatedAt']) &&
+            'lastTxId' in incoming() &&
+            incoming().lastTxId is string &&
+            existsAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)) &&
+            getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.operatorUid == request.auth.uid &&
+            (
+              !exists(/databases/$(database)/documents/transactions/$(incoming().lastTxId)) ||
+              (get(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.status == 'PENDING' &&
+               getAfter(/databases/$(database)/documents/transactions/$(incoming().lastTxId)).data.status == 'BERHASIL')
+            ))
+        );
+
+      allow delete: if false;
+    }
+
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && isActiveMember();
+      allow list: if isActiveMember();
+
+      allow create: if isValidId(txId) && isActiveMember() &&
+        incoming().keys().hasAll(['userId', 'txNumber', 'dateKey', 'monthKey', 'txEpochMillis', 'customerName', 'type', 'sourceAccountId', 'sourceAccountName', 'destAccountId', 'destAccountName', 'nominal', 'adminFee', 'totalPayment', 'operatorUid', 'operatorName', 'status', 'balanceApplied', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'txNumber', 'dateKey', 'monthKey', 'txEpochMillis', 'customerName', 'customerPhone', 'type', 'sourceAccountId', 'sourceAccountName', 'destAccountId', 'destAccountName', 'nominal', 'adminFee', 'totalPayment', 'operatorUid', 'operatorName', 'notes', 'status', 'balanceApplied', 'cancelReason', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        incoming().userId == request.auth.uid &&
+        incoming().operatorUid == request.auth.uid &&
+        isValidTransaction(incoming()) &&
+        exists(/databases/$(database)/documents/accounts/$(incoming().sourceAccountId)) &&
+        exists(/databases/$(database)/documents/accounts/$(incoming().destAccountId));
+
+      allow update: if isValidId(txId) && isValidTransaction(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().operatorUid == existing().operatorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().txNumber == existing().txNumber &&
+        incoming().idempotencyKey == existing().idempotencyKey &&
+        (
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'balanceApplied', 'cancelReason', 'notes', 'updatedAt'])) ||
+          (isActiveMember() &&
+            existing().operatorUid == request.auth.uid &&
+            existing().status == 'PENDING' &&
+            incoming().status in ['BERHASIL', 'DIBATALKAN'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'balanceApplied', 'cancelReason', 'notes', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(txId) && isOwner();
+    }
+
+    match /balance_movements/{movementId} {
+      allow get: if isValidId(movementId) && isActiveMember();
+      allow list: if isActiveMember();
+
+      allow create: if isValidId(movementId) && isActiveMember() &&
+        incoming().keys().hasAll(['accountId', 'accountName', 'movementType', 'direction', 'amount', 'balanceBefore', 'balanceAfter', 'dateKey', 'reason', 'operatorUid', 'operatorName', 'createdAt']) &&
+        incoming().keys().hasOnly(['accountId', 'accountName', 'movementType', 'direction', 'amount', 'balanceBefore', 'balanceAfter', 'referenceId', 'referenceNumber', 'dateKey', 'reason', 'notes', 'operatorUid', 'operatorName', 'createdAt']) &&
+        incoming().operatorUid == request.auth.uid &&
+        isValidBalanceMovement(incoming()) &&
+        (
+          isOwner() ||
+          incoming().movementType in ['TX_IN', 'TX_OUT', 'TX_REVERSAL_IN', 'TX_REVERSAL_OUT']
+        );
+
+      allow update, delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && (isOwner() || (isActiveMember() && existing().actorUid == request.auth.uid));
+      allow list: if isOwner() || (isActiveMember() && existing().actorUid == request.auth.uid);
+
+      allow create: if isValidId(logId) && isActiveMember() &&
+        incoming().keys().hasAll(['action', 'entityType', 'entityId', 'summary', 'reason', 'actorUid', 'actorName', 'actorRole', 'dateKey', 'createdAt']) &&
+        incoming().keys().hasOnly(['action', 'entityType', 'entityId', 'summary', 'reason', 'actorUid', 'actorName', 'actorRole', 'dateKey', 'createdAt']) &&
+        incoming().actorUid == request.auth.uid &&
+        isValidAuditLog(incoming());
+
+      allow update, delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveMember();
+      allow list: if isActiveMember();
+
+      allow create: if isValidId(settingId) && isOwner() &&
+        incoming().keys().hasAll(['businessName', 'businessSubtitle', 'address', 'phone', 'receiptFooter', 'defaultAdminFee', 'printerPaperSize', 'updatedByUid', 'updatedAt']) &&
+        incoming().keys().hasOnly(['businessName', 'businessSubtitle', 'address', 'phone', 'receiptFooter', 'defaultAdminFee', 'printerPaperSize', 'printerName', 'printerAddress', 'updatedByUid', 'updatedAt']) &&
+        incoming().updatedByUid == request.auth.uid &&
+        isValidAppSettings(incoming());
+
+      allow update: if isValidId(settingId) && isOwner() &&
+        isValidAppSettings(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'businessSubtitle', 'address', 'phone', 'receiptFooter', 'defaultAdminFee', 'printerPaperSize', 'printerName', 'printerAddress', 'updatedByUid', 'updatedAt']);
+
+      allow delete: if false;
+    }
+  }
+}

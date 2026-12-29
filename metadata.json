@@ -1,0 +1,6 @@
+{
+  "name": "Farmasi 21",
+  "description": "Aplikasi kasir jasa transfer uang, e-wallet, dan tarik tunai dengan manajemen saldo, laporan keuangan, cetak struk thermal Bluetooth, WhatsApp, dan multi-operator berbasis Cloud Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
